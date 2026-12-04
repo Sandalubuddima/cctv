@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CCTV Quotation / Invoice</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1d2330;--mut:#6b7280;--line:#e3e6ea;--acc:#0f6fd6;--ok:#0a8a4a;--warn:#b45309}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Sinhala",sans-serif;background:var(--bg);color:var(--ink);font-size:15px}
+.wrap{max-width:1180px;margin:0 auto;padding:16px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+h2{font-size:16px;margin:0 0 10px}
+input,select{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;width:100%;background:#fff}
+label{font-size:12px;color:var(--mut);display:block;margin:6px 0 3px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 12px;cursor:pointer}
+button.p{background:var(--acc);color:#fff;border-color:var(--acc)}
+button.g{background:var(--ok);color:#fff;border-color:var(--ok)}
+.search{margin-bottom:8px}
+.cat{font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;margin:12px 0 4px}
+.prod{display:flex;align-items:center;gap:8px;padding:7px 4px;border-bottom:1px solid var(--line)}
+.prod .n{flex:1;min-width:0}
+.prod .n b{display:block;font-weight:600;font-size:14px}
+.prod .n small{color:var(--mut);font-size:11.5px}
+.prod .pr{text-align:right;font-size:12.5px;white-space:nowrap}
+.prod .pr .s{font-weight:700}
+.prod .pr .c{color:var(--mut)}
+.prod button{padding:6px 11px;font-weight:700}
+.list{max-height:62vh;overflow:auto}
+.custom{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:6px;margin-top:6px}
+.lines table{width:100%;border-collapse:collapse;font-size:14px}
+.lines th,.lines td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+.lines th{font-size:12px;color:var(--mut)}
+.lines td.num,.lines th.num{text-align:right}
+.lines input{padding:5px 6px;width:70px;text-align:right}
+.lines input.q{width:48px}
+.x{border:none;color:#c0392b;font-size:18px;padding:0 6px;background:none}
+.tot{margin-top:10px;font-size:15px}
+.tot div{display:flex;justify-content:space-between;padding:3px 0}
+.tot .big{font-size:20px;font-weight:800}
+.owner{background:#f0fbf4;border:1px dashed #9ed8b4;border-radius:10px;padding:10px;margin-top:10px}
+.owner .pf{color:var(--ok);font-weight:800}
+.owner.neg .pf{color:#c0392b}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.hint{font-size:12px;color:var(--mut)}
+details summary{cursor:pointer;font-weight:600;font-size:14px}
+/* invoice */
+#inv{display:none}
+body.pv .wrap{display:none}body.pv #inv{display:block;background:#fff;color:#111;max-width:820px;margin:16px auto;padding:28px;border-radius:8px}
+#pvbar{display:none}body.pv #pvbar{display:flex;gap:8px;justify-content:center;padding:12px;flex-wrap:wrap}
+.ed{display:flex;gap:4px;align-items:center}.ed input{width:84px;padding:5px}
+#msg{color:#c0392b;font-size:13px;min-height:18px}
+@media print{
+  body{background:#fff}
+  .wrap,#pvbar{display:none!important}
+  #inv{display:block;padding:0;font-size:13px}
+  @page{size:A4;margin:14mm}
+}
+.inv h1{margin:0;font-size:22px}
+.inv .hd{display:flex;justify-content:space-between;gap:20px;border-bottom:2px solid #222;padding-bottom:10px}
+.inv table{width:100%;border-collapse:collapse;margin-top:14px}
+.inv th,.inv td{border:1px solid #bbb;padding:6px 8px}
+.inv th{background:#eee;text-align:left}
+.inv td.num,.inv th.num{text-align:right}
+.inv .tt{width:50%;margin-left:auto}
+.inv .foot{margin-top:24px;font-size:12px;color:#444}
+.inv .sig{display:flex;justify-content:space-between;margin-top:50px}
+.inv .sig div{border-top:1px solid #444;width:200px;text-align:center;padding-top:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- LEFT: products -->
+  <div class="card">
+    <h2>1. Camera / item thoranna</h2>
+    <input class="search" id="q" placeholder="Search… (ex: 5MP, bulb, 4G, cruiser)">
+    <div class="list" id="plist"></div>
+    <details style="margin-top:12px" open>
+      <summary>+ Wena item ekak (installation, cable, labour…)</summary>
+      <div class="custom">
+        <input id="cn" placeholder="Item name">
+        <input id="cc" type="number" placeholder="Cost">
+        <input id="cs" type="number" placeholder="Sell">
+        <button class="p" onclick="addCustom()">Add</button>
+      </div>
+      <div class="hint" style="margin-top:4px">Cost = oyata yana gana (customer ta penne naha). Sell = customer ta kiyana gana.</div>
+    </details>
+  </div>
+
+  <!-- RIGHT: invoice builder -->
+  <div>
+    <div class="card">
+      <h2>2. Customer details</h2>
+      <div class="row">
+        <div><label>Customer name</label><input id="cName"></div>
+        <div><label>Phone</label><input id="cPhone"></div>
+      </div>
+      <label>Address</label><input id="cAddr">
+      <div class="row">
+        <div><label>Invoice / Quote no</label><input id="invNo"></div>
+        <div><label>Type</label><select id="invType"><option>QUOTATION</option><option>INVOICE</option></select></div>
+      </div>
+    </div>
+
+    <div class="card lines" style="margin-top:16px">
+      <h2>3. Bill eka</h2>
+      <table>
+        <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Unit (Rs)</th><th class="num">Total</th><th></th></tr></thead>
+        <tbody id="lines"></tbody>
+      </table>
+      <div id="empty" class="hint" style="padding:10px 0">Thama item ekak add karala naha. Left side eken "+" obanna.</div>
+      <div class="row" style="margin-top:8px">
+        <div><label>Discount (Rs)</label><input id="disc" type="number" value="0"></div>
+        <div><label>Advance paid (Rs)</label><input id="adv" type="number" value="0"></div>
+      </div>
+      <div class="tot">
+        <div><span>Sub total</span><span id="tSub">0</span></div>
+        <div><span>Discount</span><span id="tDisc">0</span></div>
+        <div class="big"><span>Customer total</span><span id="tTot">0</span></div>
+        <div id="balRow"><span>Balance</span><span id="tBal">0</span></div>
+      </div>
+      <div class="owner" id="owner">
+        <div style="display:flex;justify-content:space-between"><span>Mata yana gana (cost)</span><b id="tCost">0</b></div>
+        <div style="display:flex;justify-content:space-between"><span>Labhaya (profit)</span><span class="pf" id="tProf">0</span></div>
+        <div class="hint">Me kotuwa customer invoice eke print wenne naha.</div>
+      </div>
+      <div class="acts">
+        <button class="p" onclick="printInv()">🧾 Invoice eka balanna / Print</button>
+        <a id="wa" class="g" target="_blank" rel="noopener" style="text-decoration:none;padding:8px 12px;border-radius:8px;background:var(--ok);color:#fff">WhatsApp ekata yawanna</a>
+        <button onclick="copyText()">Copy text</button>
+        <button id="nb" onclick="newBill()">New bill</button>
+      </div><div id="msg">
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <details>
+        <summary>⚙ Mage business details (invoice header) &amp; prices wenas karanna</summary>
+        <label>Business name</label><input id="bName" placeholder="Ex: Kasun CCTV Solutions">
+        <div class="row">
+          <div><label>Phone</label><input id="bPhone"></div>
+          <div><label>Address</label><input id="bAddr"></div>
+        </div>
+        <label>Invoice footer note</label><input id="bNote">
+        <p class="hint">Product price wenas karanna: list eke price eka click karanna. Wenas karapu prices me phone/browser eke save wenawa.</p>
+        <button id="rp" onclick="resetPrices()">Prices PDF ekata reset karanna</button>
+      </details>
+    </div>
+  </div>
+</div>
+
+<div id="pvbar"><button onclick="document.body.classList.remove('pv')">← Back</button><button class="p" onclick="tryPrint()">🖨 Print / Save PDF</button><span class="hint" style="align-self:center">Print wada nathnam me page eka screenshot karala yawanna puluwan.</span></div>
+<div id="inv" class="inv"></div>
+
+<script>
+// cost = DPP (oyata hambena gana), sell = VASP (customer ta vikunana gana)
+const DEFAULT = [
+ ["Indoor Wi-Fi","Cue 2E 3MP","IPC-C32SP",6000,6600],
+ ["Indoor Wi-Fi","Ranger 2 3MP Wi-Fi PT","IPC-K2ECP-3H3W",6200,6510],
+ ["Indoor Wi-Fi","Ranger 2 Pro 3MP Full Color","IPC-S2EP-3R1S",7360,7728],
+ ["Indoor Wi-Fi","Ranger 2 Pro 5MP Full Color","IPC-S2EP-5R1S",9476,9949.80],
+ ["Indoor Wi-Fi","Bulb Cam 2C 3MP","IPC-K6C-3H1WEB",6815,7155.75],
+ ["Indoor Wi-Fi","Bulb Cam 2C 5MP","IPC-K6C-5H1WEB",7787,8176.35],
+ ["Indoor Wi-Fi","Bulb Cam 2-in-1 3MP","IPC-S6DP-3M0WEB",11327,11893.35],
+ ["Indoor Wi-Fi","Ranger Mini 3MP","IPC-K2MP-3R1W",7800,8190],
+ ["Indoor Wi-Fi","Ranger Mini 5MP","IPC-K2MP-5R1W",9900,10395],
+ ["Indoor Wi-Fi","Ranger Dual 3MP+3MP","IPC-S2DEP-6M0S",13886,14580.30],
+ ["Outdoor Wi-Fi","Bullet 2E 3MP","IPC-K3DP-3H0WF",10304,10819.20],
+ ["Outdoor Wi-Fi","Bullet 3 3MP","IPC-S3EP-3M0WE",11787,12376.35],
+ ["Outdoor Wi-Fi","Cell 3C All-in-One 3K (Battery)","IPC-K9DC-5M0WEH-V2",22425,23546.25],
+ ["Outdoor Wi-Fi","Cruiser SC 3MP PT","IPC-K7FP-3V0W",12500,13125],
+ ["Outdoor Wi-Fi","Cruiser SC 5MP PT","IPC-K7FP-5H0WE",15518,16293.90],
+ ["Outdoor Wi-Fi","Cruiser Dual 2 (3MP+3MP)","IPC-S7XEP-6M0WED",18600,19530],
+ ["Outdoor Wi-Fi","Cruiser Dual 2 (5MP+5MP)","IPC-S7XEP-10M0WED",22400,23520],
+ ["Outdoor Wi-Fi","Cruiser Triple (3+3+5MP)","IPC-S7UP-11M0WED",27800,29190],
+ ["Outdoor Wi-Fi","Cruiser Z 5MP 12X Zoom","IPC-S7DP-5M0WEZ",28000,29400],
+ ["Outdoor Wi-Fi","Cruiser Pano Z 13MP","IPC-S76DP-13M0N",38900,40845],
+ ["Outdoor Wi-Fi","Titan Pro 6MP PoE","IPC-U7LP-6V0NE",23200,24360],
+ ["4G / Solar","Cruiser SC 4G 3MP","IPC-K7FP-3V0T-EU",14200,14910],
+ ["4G / Solar","Cruiser SC 4G 5MP","IPC-K7FP-5V0T-EU",17950,18847.50],
+ ["4G / Solar","Cruiser Dual 4G","IPC-S7XCP-6M1TED-EU",22000,23100],
+ ["4G / Solar","AOV PT 5MP 4G + Solar Panel","IPC-B7ED-5M0TEA-EU/FSP14",26930,28276.50],
+ ["4G / Solar","AOV Dual 5MP+5MP 4G + Solar","IPC-SA70F-10M0T2-EU/FSP08B",39750,41737.50],
+ ["SD card / Power","64GB SD Card","ST2-64-S1",4500,5500],
+ ["SD card / Power","128GB SD Card","ST2-128-S1",7300,8800],
+ ["SD card / Power","256GB SD Card","ST2-256-S1",9000,9450],
+ ["SD card / Power","Power Supply","",450,800],
+ ["NVR / Router","10 Channel Wireless NVR","NVR-N110W-8A0E-P",14450,15172.50],
+ ["NVR / Router","Wireless NVR","NVR-N118W-8A0E-P",19500,20475],
+ ["NVR / Router","Dual-band Router 1200Mbps","HR12F-B",6950,7297.50],
+ ["NVR / Router","300Mbps Router","HR340",4400,4620],
+ ["Other","Smart Bulb","CL1B-5-E27",1730,1816.50],
+ ["Other","Smart Door Lock","K1-G-W-EN",33213,34873.65],
+ ["Other","Imou Protect Basic (1 year)","",9250,9750],
+ ["Other","Imou Protect Plus (1 year)","",17951,18900]
+];
+const LS = k=>{try{return JSON.parse(localStorage.getItem("cctv_"+k))}catch(e){return null}};
+const SS = (k,v)=>{try{localStorage.setItem("cctv_"+k,JSON.stringify(v))}catch(e){}};
+let products = (LS("products")||DEFAULT).map(p=>[...p]);
+let lines = LS("lines")||[];
+const $ = id=>document.getElementById(id);
+const fmt = n=>"Rs "+Number(n||0).toLocaleString("en-LK",{minimumFractionDigits:2,maximumFractionDigits:2});
+const esc = s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function renderProducts(){
+  const q=$("q").value.toLowerCase().trim(); let h="",last="";
+  products.forEach((p,i)=>{
+    if(q && !(p[1]+" "+p[2]+" "+p[0]).toLowerCase().includes(q)) return;
+    if(p[0]!==last){h+=`<div class="cat">${esc(p[0])}</div>`;last=p[0]}
+    h+=`<div class="prod"><div class="n"><b>${esc(p[1])}</b><small>${esc(p[2])}</small></div>
+    ${editing===i?`<div class="ed"><input type="number" id="ec" value="${p[3]}" title="Cost"><input type="number" id="es" value="${p[4]}" title="Sell"><button onclick="savePrice(${i})">✓</button></div>`:
+    `<div class="pr" title="Price wenas karanna click karanna" onclick="editing=${i};renderProducts()" style="cursor:pointer">
+      <div class="s">${fmt(p[4])}</div><div class="c">cost ${fmt(p[3])}</div></div>`}
+    <button class="p" onclick="addP(${i})">+</button></div>`;
+  });
+  $("plist").innerHTML=h||'<div class="hint">Hamba une naha.</div>';
+}
+let editing=-1;
+function savePrice(i){products[i][3]=+$("ec").value||0;products[i][4]=+$("es").value||0;editing=-1;SS("products",products);renderProducts()}
+function twice(id,txt,fn){const b=$(id);if(b.dataset.arm){delete b.dataset.arm;b.textContent=b.dataset.t;fn()}else{b.dataset.t=b.textContent;b.dataset.arm=1;b.textContent=txt;setTimeout(()=>{if(b.dataset.arm){delete b.dataset.arm;b.textContent=b.dataset.t}},3000)}}
+function resetPrices(){twice("rp","Sure? Aye click karanna",()=>{products=DEFAULT.map(p=>[...p]);SS("products",products);renderProducts()})}
+const say=t=>{$("msg").textContent=t;setTimeout(()=>$("msg").textContent="",3000)};
+function addP(i){
+  const p=products[i]; const ex=lines.find(l=>l.name===p[1]&&l.model===p[2]);
+  if(ex) ex.qty++; else lines.push({name:p[1],model:p[2],cost:p[3],sell:p[4],qty:1});
+  save();
+}
+function addCustom(){
+  const n=$("cn").value.trim(); if(!n){$("cn").focus();return}
+  lines.push({name:n,model:"",cost:+$("cc").value||0,sell:+$("cs").value||0,qty:1});
+  $("cn").value=$("cc").value=$("cs").value=""; save();
+}
+function setL(i,k,v){lines[i][k]=Math.max(0,+v||0);save(false)}
+function delL(i){lines.splice(i,1);save()}
+function totals(){
+  const sub=lines.reduce((a,l)=>a+l.sell*l.qty,0), cost=lines.reduce((a,l)=>a+l.cost*l.qty,0);
+  const disc=+$("disc").value||0, adv=+$("adv").value||0, tot=sub-disc;
+  return {sub,cost,disc,adv,tot,bal:tot-adv,prof:tot-cost};
+}
+function renderLines(redraw=true){
+  if(redraw){
+    $("lines").innerHTML=lines.map((l,i)=>`<tr><td>${esc(l.name)}${l.model?`<br><small class="hint">${esc(l.model)}</small>`:""}</td>
+    <td class="num"><input class="q" type="number" min="0" value="${l.qty}" oninput="setL(${i},'qty',this.value)"></td>
+    <td class="num"><input type="number" value="${l.sell}" oninput="setL(${i},'sell',this.value)"></td>
+    <td class="num" id="lt${i}">${fmt(l.sell*l.qty)}</td><td><button class="x" onclick="delL(${i})">×</button></td></tr>`).join("");
+  } else lines.forEach((l,i)=>{const e=$("lt"+i);if(e)e.textContent=fmt(l.sell*l.qty)});
+  $("empty").style.display=lines.length?"none":"block";
+  const t=totals();
+  $("tSub").textContent=fmt(t.sub);$("tDisc").textContent="- "+fmt(t.disc);$("tTot").textContent=fmt(t.tot);
+  $("tBal").textContent=fmt(t.bal);$("balRow").style.display=t.adv?"flex":"none";
+  $("tCost").textContent=fmt(t.cost);$("tProf").textContent=fmt(t.prof);
+  $("owner").classList.toggle("neg",t.prof<0);
+  try{updWa()}catch(e){}
+}
+function save(redraw=true){SS("lines",lines);renderLines(redraw)}
+const FIELDS=["cName","cPhone","cAddr","invNo","invType","disc","adv","bName","bPhone","bAddr","bNote"];
+function loadFields(){
+  const f=LS("fields")||{};
+  FIELDS.forEach(k=>{if(f[k]!==undefined)$(k).value=f[k]});
+  if(!$("invNo").value)$("invNo").value=autoNo();
+  if(!$("bNote").value)$("bNote").value="Cameras walata 3 year warranty (activate karapu dawase indan). Thank you!";
+}
+function saveFields(){const f={};FIELDS.forEach(k=>f[k]=$(k).value);SS("fields",f)}
+function autoNo(){const d=new Date();return "Q"+String(d.getFullYear()).slice(2)+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0")+"-"+String(d.getHours()).padStart(2,"0")+String(d.getMinutes()).padStart(2,"0")}
+function newBill(){
+  if(lines.length&&!$("nb").dataset.arm){twice("nb","Sure? Aye click karanna",()=>{});return}
+  if($("nb").dataset.arm){delete $("nb").dataset.arm;$("nb").textContent=$("nb").dataset.t}
+  lines=[];["cName","cPhone","cAddr"].forEach(k=>$(k).value="");$("disc").value=0;$("adv").value=0;$("invNo").value=autoNo();
+  saveFields();save();
+}
+function buildInv(){
+  const t=totals(), d=new Date().toLocaleDateString("en-GB");
+  $("inv").innerHTML=`<div class="hd"><div><h1>${esc($("bName").value||"Your Business Name")}</h1>
+  <div>${esc($("bAddr").value)}</div><div>${esc($("bPhone").value)}</div></div>
+  <div style="text-align:right"><h1>${esc($("invType").value)}</h1><div>No: ${esc($("invNo").value)}</div><div>Date: ${d}</div></div></div>
+  <div style="margin-top:12px"><b>To:</b> ${esc($("cName").value)}<br>${esc($("cAddr").value)}<br>${esc($("cPhone").value)}</div>
+  <table><thead><tr><th>#</th><th>Description</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Amount</th></tr></thead><tbody>
+  ${lines.filter(l=>l.qty>0).map((l,i)=>`<tr><td>${i+1}</td><td>${esc(l.name)}${l.model?` <small>(${esc(l.model)})</small>`:""}</td><td class="num">${l.qty}</td><td class="num">${fmt(l.sell)}</td><td class="num">${fmt(l.sell*l.qty)}</td></tr>`).join("")}
+  </tbody></table>
+  <table class="tt"><tr><td>Sub total</td><td class="num">${fmt(t.sub)}</td></tr>
+  ${t.disc?`<tr><td>Discount</td><td class="num">- ${fmt(t.disc)}</td></tr>`:""}
+  <tr><th>TOTAL</th><th class="num">${fmt(t.tot)}</th></tr>
+  ${t.adv?`<tr><td>Advance paid</td><td class="num">${fmt(t.adv)}</td></tr><tr><th>Balance</th><th class="num">${fmt(t.bal)}</th></tr>`:""}</table>
+  <div class="foot">${esc($("bNote").value)}</div>
+  <div class="sig"><div>Customer signature</div><div>Authorized signature</div></div>`;
+}
+function printInv(){if(!lines.length){say("Item add karala naha.");return}buildInv();document.body.classList.add("pv");scrollTo(0,0)}
+function tryPrint(){try{window.print()}catch(e){}}
+function waText(){
+  const t=totals();
+  let s=`*${$("invType").value}* - ${$("bName").value||""}\nNo: ${$("invNo").value}\n${$("cName").value?"To: "+$("cName").value+"\n":""}\n`;
+  lines.filter(l=>l.qty>0).forEach(l=>s+=`• ${l.name} x${l.qty} = ${fmt(l.sell*l.qty)}\n`);
+  if(t.disc)s+=`\nDiscount: -${fmt(t.disc)}`;
+  s+=`\n*Total: ${fmt(t.tot)}*`;
+  if(t.adv)s+=`\nAdvance: ${fmt(t.adv)}\nBalance: ${fmt(t.bal)}`;
+  s+=`\n\n${$("bNote").value}`;
+  return s;
+}
+function updWa(){let ph=$("cPhone").value.replace(/\D/g,""); if(ph.startsWith("0"))ph="94"+ph.slice(1);
+  $("wa").href="https://wa.me/"+ph+"?text="+encodeURIComponent(waText())}
+function copyText(){if(!lines.length){say("Item add karala naha.");return}
+  navigator.clipboard.writeText(waText()).then(()=>say("Copy una ✓")).catch(()=>say("Copy karanna bari una."))}
+$("q").addEventListener("input",renderProducts);
+FIELDS.forEach(k=>$(k).addEventListener("input",()=>{saveFields();renderLines(false)}));
+$("invType").addEventListener("change",saveFields);
+loadFields();renderProducts();renderLines();
+</script>
+</body>
+</html>

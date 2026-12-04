@@ -1,21 +1,217 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppData } from '../components/AppData'
 import { useToast } from '../components/Toast'
+import PinPad from '../components/PinPad'
 import * as api from '../lib/api'
-import { supabase } from '../lib/supabase'
+import * as backup from '../lib/backup'
+import { setPin, removePin } from '../lib/pin'
+import { requestPersist, storageInfo } from '../lib/storage'
 import { money } from '../lib/format'
 
 export default function Settings() {
+  const { ownerVisible, unlock } = useAppData()
+
+  useEffect(() => {
+    if (ownerVisible && location.hash) document.querySelector(location.hash)?.scrollIntoView()
+  }, [ownerVisible])
+
+  if (!ownerVisible) {
+    return (
+      <div className="page">
+        <div className="page-head"><h1>Settings</h1></div>
+        <section className="card center">
+          <p>🔒 Settings are locked (prices, cost and backup).</p>
+          <button className="btn primary big full" onClick={unlock}>Enter PIN</button>
+        </section>
+      </div>
+    )
+  }
+
   return (
     <div className="page">
       <div className="page-head"><h1>Settings</h1></div>
+      <BackupSection />
       <BusinessForm />
       <PriceEditor />
-      <section className="card">
-        <h2>Account</h2>
-        <button className="btn full" onClick={() => supabase.auth.signOut()}>Log out</button>
-      </section>
+      <SecuritySection />
+      <StorageSection />
     </div>
+  )
+}
+
+function fmtDateTime(iso) {
+  if (!iso) return 'never'
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Colombo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+  }).format(new Date(iso))
+}
+
+const COUNT_LABELS = [['invoices', 'Bills'], ['invoice_items', 'Bill lines'], ['customers', 'Customers'], ['products', 'Products']]
+
+function BackupSection() {
+  const { reloadAll } = useAppData()
+  const toast = useToast()
+  const [last, setLast] = useState(null)
+  const [pending, setPending] = useState(null) // { data, counts, current, fileName }
+  const [busy, setBusy] = useState(false)
+  const fileRef = useRef()
+  const canShare = useMemo(() => backup.canShareFiles(), [])
+
+  const refresh = () => backup.lastBackupAt().then(setLast)
+  useEffect(() => { refresh() }, [])
+
+  async function run(fn) {
+    setBusy(true)
+    try { await fn() } catch (e) { toast(e.message || String(e), 'err') } finally { setBusy(false) }
+  }
+
+  const download = () => run(async () => {
+    const name = await backup.downloadBackup()
+    toast(`Saved ${name} ✓`)
+    refresh()
+  })
+
+  const share = () => run(async () => {
+    const r = await backup.shareBackup()
+    if (r === 'shared') { toast('Backup shared ✓'); refresh() }
+  })
+
+  async function pickFile(e) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    await run(async () => {
+      const { data, counts } = await backup.readBackupFile(file)
+      const current = await backup.currentCounts()
+      setPending({ data, counts, current, fileName: file.name })
+    })
+  }
+
+  const confirmRestore = () => run(async () => {
+    await backup.restoreBackup(pending.data)
+    setPending(null)
+    await reloadAll()
+    toast('Backup restored ✓')
+  })
+
+  return (
+    <section className="card" id="backup">
+      <h2>Backup</h2>
+      <p className="hint">All data is only on this phone. Download or share a backup every week (to WhatsApp, Google Drive or email).</p>
+      <p>Last backup: <b data-testid="last-backup">{fmtDateTime(last)}</b></p>
+      <div className="grid2">
+        <button className="btn primary" disabled={busy} onClick={download}>⬇️ Download backup</button>
+        {canShare
+          ? <button className="btn ok" disabled={busy} onClick={share}>📤 Share backup</button>
+          : <button className="btn" disabled title="This browser cannot share files">📤 Share (not supported)</button>}
+      </div>
+      <button className="btn full" disabled={busy} onClick={() => fileRef.current.click()}>♻️ Restore backup…</button>
+      <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={pickFile} data-testid="restore-input" />
+
+      {pending && (
+        <div className="modal" role="dialog" aria-modal="true" aria-label="Restore backup">
+          <div className="card confirm">
+            <h2>Restore this backup?</h2>
+            <p className="hint">{pending.fileName}<br />Made on {fmtDateTime(pending.data.exportedAt)}</p>
+            <table className="cmp">
+              <thead><tr><th></th><th>Now on phone</th><th>In backup</th></tr></thead>
+              <tbody>
+                {COUNT_LABELS.map(([k, l]) => (
+                  <tr key={k}><td>{l}</td><td>{pending.current[k]}</td><td><b>{pending.counts[k]}</b></td></tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="err"><b>Everything now on this phone will be replaced</b> by the backup. This cannot be undone.</p>
+            <div className="grid2">
+              <button className="btn big" disabled={busy} onClick={() => setPending(null)}>Cancel</button>
+              <button className="btn danger armed big" disabled={busy} onClick={confirmRestore}>Yes, replace</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function SecuritySection() {
+  const { pinOn, setPinOn, setUnlocked, lock } = useAppData()
+  const toast = useToast()
+  const [step, setStep] = useState(null) // null | 'new' | 'confirm'
+  const [first, setFirst] = useState('')
+  const [armed, setArmed] = useState(false)
+
+  async function onEnter(pin) {
+    if (step === 'new') { setFirst(pin); setStep('confirm'); return }
+    if (pin !== first) { setStep('new'); setFirst(''); toast('PINs did not match. Try again.', 'err'); return }
+    try {
+      await setPin(pin)
+      setPinOn(true)
+      setUnlocked(true)
+      toast('PIN set ✓')
+    } catch (e) { toast(e.message, 'err') }
+    setStep(null)
+  }
+
+  async function off() {
+    if (!armed) { setArmed(true); setTimeout(() => setArmed(false), 3000); return }
+    await removePin()
+    setPinOn(false)
+    setArmed(false)
+    toast('PIN removed')
+  }
+
+  return (
+    <section className="card" id="pin">
+      <h2>PIN lock</h2>
+      <p className="hint">With a PIN, cost, profit, Settings and backups are hidden until you type the PIN. Making bills still works. It locks again when you leave the app or after 5 minutes.</p>
+      {pinOn ? (
+        <>
+          <p>PIN lock is <b className="ok-text">ON</b></p>
+          <div className="grid2">
+            <button className="btn" onClick={() => setStep('new')}>Change PIN</button>
+            <button className="btn primary" onClick={lock}>🔒 Lock now</button>
+          </div>
+          <button className={'btn full danger' + (armed ? ' armed' : '')} onClick={off}>{armed ? 'Sure? Tap again' : 'Turn off PIN'}</button>
+        </>
+      ) : (
+        <>
+          <p>PIN lock is <b>OFF</b></p>
+          <button className="btn primary full" onClick={() => setStep('new')}>Set a 4-digit PIN</button>
+        </>
+      )}
+      {step && (
+        <PinPad
+          key={step}
+          mode="enter"
+          title={step === 'new' ? 'New PIN' : 'Type the PIN again'}
+          subtitle={step === 'new' ? 'Choose 4 numbers' : 'To make sure'}
+          onEnter={onEnter}
+          onDone={() => { setStep(null); setFirst('') }}
+        />
+      )}
+    </section>
+  )
+}
+
+function StorageSection() {
+  const [info, setInfo] = useState(null)
+  const refresh = () => storageInfo().then(setInfo)
+  useEffect(() => { refresh() }, [])
+  if (!info) return null
+  return (
+    <section className="card">
+      <h2>Phone storage</h2>
+      <p>
+        Keep data safe: <b>{info.persisted ? 'Yes ✓' : info.persisted === false ? 'Not yet' : 'Unknown'}</b>
+        {info.usage != null && <span className="hint"> · using {(info.usage / 1024 / 1024).toFixed(1)} MB</span>}
+      </p>
+      {!info.persisted && (
+        <>
+          <p className="hint">The browser may clear data if the phone is very full. Adding the app to the home screen usually makes it safe. Backups are still the best protection.</p>
+          <button className="btn full" onClick={async () => { await requestPersist(); refresh() }}>Ask browser to keep data</button>
+        </>
+      )}
+    </section>
   )
 }
 
@@ -80,7 +276,7 @@ function PriceEditor() {
       const n = await api.loadDefaultProducts()
       await reloadProducts()
       toast(n ? `Loaded ${n} products ✓` : 'You already have products')
-    } catch (e) { toast('Run supabase/seed.sql first. ' + e.message, 'err') }
+    } catch (e) { toast(e.message, 'err') }
   }
 
   return (

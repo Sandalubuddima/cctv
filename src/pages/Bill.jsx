@@ -36,7 +36,7 @@ export default function Bill() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const toast = useToast()
-  const { products } = useAppData()
+  const { products, ownerVisible, unlock } = useAppData()
 
   const [bill, setBill] = useState(null)
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -169,6 +169,7 @@ export default function Bill() {
       <ProductPicker
         products={products}
         countFor={countFor}
+        showCost={ownerVisible}
         onAdd={addProduct}
         onAddCustom={addCustom}
         open={pickerOpen}
@@ -252,18 +253,24 @@ export default function Bill() {
             {t.advance > 0 && <div className="bal"><span>Balance</span><span>{money(t.balance)}</span></div>}
           </div>
 
-          <div className={'owner' + (t.profit < 0 ? ' neg' : '')}>
-            <button type="button" className="owner-toggle" onClick={toggleOwner}>
-              🔒 Owner only {showOwner ? '(tap to hide)' : '(tap to show)'}
-            </button>
-            {showOwner && (
-              <>
-                <div><span>My cost</span><b data-testid="owner-cost">{money(t.cost)}</b></div>
-                <div><span>Profit</span><b className="pf" data-testid="owner-profit">{money(t.profit)}</b></div>
-                <p className="hint">This box never goes on the customer invoice, PDF or WhatsApp.</p>
-              </>
-            )}
-          </div>
+          {ownerVisible ? (
+            <div className={'owner' + (t.profit < 0 ? ' neg' : '')}>
+              <button type="button" className="owner-toggle" onClick={toggleOwner}>
+                🔒 Owner only {showOwner ? '(tap to hide)' : '(tap to show)'}
+              </button>
+              {showOwner && (
+                <>
+                  <div><span>My cost</span><b data-testid="owner-cost">{money(t.cost)}</b></div>
+                  <div><span>Profit</span><b className="pf" data-testid="owner-profit">{money(t.profit)}</b></div>
+                  <p className="hint">This box never goes on the customer invoice, PDF or WhatsApp.</p>
+                </>
+              )}
+            </div>
+          ) : (
+            <div className="owner locked">
+              <button type="button" className="owner-toggle" onClick={unlock}>🔒 Cost &amp; profit locked — tap to enter PIN</button>
+            </div>
+          )}
 
           <label>Notes (shows on invoice)
             <textarea rows={2} value={bill.notes} onChange={(e) => update({ notes: e.target.value })} placeholder="Ex: Work finish in 2 days" />

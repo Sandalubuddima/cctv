@@ -3,18 +3,21 @@ import { Link } from 'react-router-dom'
 import { useAppData } from '../components/AppData'
 import { useToast } from '../components/Toast'
 import * as api from '../lib/api'
+import { lastBackupAt } from '../lib/backup'
 import { dmy, money, monthRangeColombo, statusLabel, typeLabel } from '../lib/format'
 
 export default function Dashboard() {
-  const { profile } = useAppData()
+  const { profile, ownerVisible, unlock } = useAppData()
   const toast = useToast()
   const [rows, setRows] = useState(null)
   const [recent, setRecent] = useState([])
+  const [backupAge, setBackupAge] = useState(null) // days, Infinity = never
   const range = monthRangeColombo()
 
   useEffect(() => {
     api.listInvoices({ from: range.from, to: range.to, limit: 1000 }).then(setRows).catch((e) => toast(e.message, 'err'))
     api.listInvoices({ limit: 5 }).then(setRecent).catch(() => {})
+    lastBackupAt().then((at) => setBackupAge(at ? (Date.now() - new Date(at).getTime()) / 86400000 : Infinity))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const inv = (rows || []).filter((r) => r.type === 'invoice')
@@ -29,6 +32,12 @@ export default function Dashboard() {
         <h1>{profile.business_name || 'CCTV Bill'}</h1>
       </div>
 
+      {backupAge !== null && backupAge > 7 && recent.length > 0 && (
+        <Link to="/settings#backup" className="backup-remind" data-testid="backup-reminder">
+          💾 {backupAge === Infinity ? 'No backup yet.' : `Last backup ${Math.floor(backupAge)} days ago.`} Tap to back up now.
+        </Link>
+      )}
+
       <div className="quick">
         <Link to="/new?type=quotation" className="btn big">+ New Quotation</Link>
         <Link to="/new?type=invoice" className="btn primary big">+ New Invoice</Link>
@@ -37,7 +46,11 @@ export default function Dashboard() {
       <h2 className="sec">This month · {range.label}</h2>
       <div className="stats">
         <div className="stat"><span>Total sales</span><b data-testid="stat-sales">{rows ? money(sales) : '…'}</b></div>
-        <div className={'stat owner-stat' + (profit < 0 ? ' neg' : '')}><span>Total profit 🔒</span><b data-testid="stat-profit">{rows ? money(profit) : '…'}</b></div>
+        {ownerVisible ? (
+          <div className={'stat owner-stat' + (profit < 0 ? ' neg' : '')}><span>Total profit 🔒</span><b data-testid="stat-profit">{rows ? money(profit) : '…'}</b></div>
+        ) : (
+          <button type="button" className="stat owner-stat locked" onClick={unlock}><span>Total profit</span><b>🔒 Tap for PIN</b></button>
+        )}
         <div className="stat"><span>Invoices</span><b data-testid="stat-count">{rows ? inv.length : '…'}</b></div>
         <div className="stat"><span>Quotations</span><b>{rows ? quotes : '…'}</b></div>
       </div>

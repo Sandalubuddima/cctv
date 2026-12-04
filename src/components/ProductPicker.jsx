@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { money } from '../lib/format'
 
 // Products grouped by category, with search. "+" adds to the bill.
-export default function ProductPicker({ products, countFor, onAdd, onAddCustom, onClose, open, itemCount }) {
+export default function ProductPicker({ products, countFor, onAdd, onAddCustom, onClose, open, itemCount, showCost = true }) {
   const [q, setQ] = useState('')
 
   const groups = useMemo(() => {
@@ -48,7 +48,7 @@ export default function ProductPicker({ products, countFor, onAdd, onAddCustom, 
                   </div>
                   <div className="prod-price">
                     <div className="sell">{money(p.sell_price)}</div>
-                    <div className="cost">cost {money(p.cost_price)}</div>
+                    {showCost && <div className="cost">cost {money(p.cost_price)}</div>}
                   </div>
                   <button
                     type="button"
